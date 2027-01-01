@@ -179,8 +179,7 @@ jobs:
           sudo apt-get install -y patchelf
           # sdkmanager 在 runner 自带的 cmdline-tools 下, 不在默认 PATH
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          # 公开 SDK 仓库没有 platforms;android-37 (最高 36), 本模块 compileSdk=36
-          "$SDKMANAGER" 'platforms;android-36' 'build-tools;37.0.0' 'ndk;28.1.13356709' 'cmake;3.22.1'
+          "$SDKMANAGER" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;28.1.13356709' 'ndk;30.0.16248370' 'cmake;3.22.1'
       - name: Prepare private APK signing configuration
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEY_STORE }}
@@ -230,6 +229,15 @@ jobs:
               --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
               --quickjs-sources compat/quickjs/src/main/java \
               --quickjs-libs compat-pack/quickjs-android
+          done
+      - name: Verify QuickJS reflection and JNI entry points in release APKs
+        run: |
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          for apk in compat-pack/compat-{python,nodejs}-android-{armeabi-v7a,arm64-v8a}.apk; do
+            echo "$apk"
+            "$analyzer" dex code --class io.legado.compat.quickjs.TimedScripts "$apk" | grep -F 'evaluate(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;'
+            "$analyzer" dex code --class app.cash.zipline.QuickJsException "$apk" | grep -F '<init>(Ljava/lang/String;Ljava/lang/String;)V'
+            "$analyzer" dex code --class app.cash.zipline.InterruptHandler "$apk" | grep -F 'poll()Z'
           done
       - uses: actions/upload-artifact@v6
         with:
